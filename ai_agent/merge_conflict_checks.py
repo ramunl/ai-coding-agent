@@ -18,13 +18,24 @@ class MergeVerificationError(RuntimeError):
     """A repository check ran and rejected the candidate merge."""
 
 
-def _failure_detail(output: str) -> str:
-    """Keep pytest failure names visible in the dashboard's bounded message."""
-    lines = redact_sensitive(output).splitlines()
-    failures = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
-    if failures:
-        return "\n".join(line[:240] for line in failures[:6])
-    return "\n".join(lines[-12:])[-1400:] or "No output."
+def _failure_detail(stdout: str, stderr: str) -> str:
+    """Keep failed test names and diagnostics from both streams in the message."""
+    streams = [
+        (name, output)
+        for name, output in (("stdout", stdout), ("stderr", stderr))
+        if output and output.strip()
+    ]
+    details = []
+    for name, output in streams:
+        limit = 1440 // len(streams)
+        lines = redact_sensitive(output).splitlines()
+        failures = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
+        if failures:
+            summary = "\n".join(line[:240] for line in failures[:6])[:limit]
+        else:
+            summary = "\n".join(lines[-12:])[-limit:]
+        details.append(f"{name}\n{summary}")
+    return "\n".join(details) or "No output."
 
 
 def check_merge(checkout: Path, project: str) -> None:
@@ -65,7 +76,7 @@ def check_merge(checkout: Path, project: str) -> None:
         if result.returncode:
             raise failure(
                 f"Merge verification failed: {' '.join(command)}\n"
-                f"{_failure_detail(result.stdout or result.stderr or '')}"
+                f"{_failure_detail(result.stdout, result.stderr)}"
             )
 
     if any(command[0] == "npm" for command in commands):
