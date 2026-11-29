@@ -36,6 +36,46 @@ def test_exact_pr_identity_and_reviewable_contract(monkeypatch):
         task_pulls.verified_pull("owner/repo", url, head)
 
 
+@pytest.mark.parametrize(
+    "relation", ["ahead", "behind", "diverged", "wrong base", "unavailable"]
+)
+def test_merged_repair_requires_ancestry_for_every_archived_commit(
+    monkeypatch, relation
+):
+    first, second, head = (c * 40 for c in "abc")
+    url = "https://github.com/owner/repo/pull/108"
+    facts = {"merged": True, "head": head}
+    monkeypatch.setattr(task_pulls, "pull_facts", lambda *_: facts)
+    calls = []
+
+    def compare(method, path, **options):
+        commit = [first, second][len(calls)]
+        assert method == "GET"
+        assert path == f"/repos/owner/repo/compare/{commit}...{head}"
+        calls.append(commit)
+        if commit == second and relation == "unavailable":
+            raise RuntimeError("GitHub unavailable")
+        status = (
+            relation
+            if commit == second and relation in ("behind", "diverged")
+            else "ahead"
+        )
+        merge_base = head if commit == second and relation == "wrong base" else commit
+        return {
+            "status": status,
+            "base_commit": {"sha": commit},
+            "merge_base_commit": {"sha": merge_base},
+        }
+
+    monkeypatch.setattr(task_pulls, "github_request", compare)
+    if relation == "ahead":
+        assert task_pulls.verified_pull("owner/repo", url, {first, second}) == facts
+    else:
+        with pytest.raises((ValueError, RuntimeError)):
+            task_pulls.verified_pull("owner/repo", url, {first, second})
+    assert calls == [first, second]
+
+
 @pytest.fixture
 def deployment():
     # Ops Manager._identity/_history + Store.write contract; verified_at records
