@@ -45,6 +45,11 @@ def test_stop_status_waits_for_cleanup_and_does_not_publish(
     async def cleanup(update):
         assert task["stage"] == "implementing"
         assert "Stopping" in data["active_execution"]["phase"]
+        from ai_agent.bot.state import snapshot
+
+        running = snapshot(data)["running"]
+        assert running["stopping"] and not running["can_stop"]
+        assert "stop_token" not in running
         return restored
 
     monkeypatch.setattr(execution, "reset_to_base_branch", cleanup)
@@ -128,12 +133,12 @@ def test_snapshot_unavailable_phases_and_recovery(phase):
     capability = content["implementation_stop"]
     assert not capability["can_stop"]
     assert "stop_token" not in capability
-    assert capability["stopping"] is phase.startswith("Stopping")
+    assert not capability["stopping"]
     assert content["running"] == {
         "branch": "x",
         "phase": phase,
         "can_stop": False,
-        "stopping": phase.startswith("Stopping"),
+        "stopping": False,
     }
 
 
@@ -190,6 +195,42 @@ def test_unbound_planning_session_has_no_stop_capability():
     assert not stop.current_status(None)["can_stop"]
 
 
+def test_stop_error_does_not_claim_recovery_succeeded():
+    from ai_agent.implementation_stop import ImplementationStoppedError, ProviderRun
+    from ai_agent.provider_process import _collect_streaming
+
+    run = ProviderRun("", "feature/direct")
+    run.stop.set()
+    process = SimpleNamespace(
+        stdin=None,
+        stdout=SimpleNamespace(readline=lambda: ""),
+        stderr=SimpleNamespace(readline=lambda: ""),
+    )
+    with pytest.raises(ImplementationStoppedError) as caught:
+        _collect_streaming(process, [], 5, run, None, None, "codex", None)
+    assert "preserved" not in str(caught.value)
+    assert "recovery is required" in str(caught.value)
+
+
+def test_cleanup_failure_is_reported_without_success(monkeypatch):
+    from ai_agent.bot import execution
+
+    def fail():
+        raise RuntimeError("checkout unavailable")
+
+    reply = AsyncMock()
+    monkeypatch.setattr(execution, "cleanup_recovery", fail)
+    monkeypatch.setattr(execution, "recovery_details", lambda: "")
+    monkeypatch.setattr(execution, "reply_chunks", reply)
+    checkout = MagicMock()
+    monkeypatch.setattr(execution, "return_to_base_branch", checkout)
+    assert not asyncio.run(execution.reset_to_base_branch(None))
+    checkout.assert_not_called()
+    message = reply.call_args.args[1]
+    assert "Cleanup failed" in message
+    assert "saved work preserved" not in message
+
+
 @pytest.mark.parametrize("task_id", ["abc12345", ""])
 def test_snapshot_running_token_lifetime_and_stop_work(task_id):
     from ai_agent import implementation_stop as stop
@@ -198,7 +239,7 @@ def test_snapshot_running_token_lifetime_and_stop_work(task_id):
     from ai_agent.bot.work_actions import run_work_action
 
     data = {
-        "active_execution": {"branch": "feature/lifetime", "phase": "Implementing"},
+        "active_execution": {"branch": "feature/lifetime", "phase": "Running codex"},
         "tasks": [{"id": task_id, "images": []}] if task_id else [],
         "task_queue": [],
     }
@@ -232,13 +273,14 @@ def test_snapshot_running_token_lifetime_and_stop_work(task_id):
         stop.unregister(run)
 
     data["active_execution"]["phase"] = "Stopping; preserving saved work"
-    recovery = build_content(data, {}, {})["running"]
-    assert recovery["stopping"] and not recovery["can_stop"]
-    assert "stop_token" not in recovery
+    with stop.stopping_cleanup(data["active_execution"]):
+        recovery = build_content(data, {}, {})["running"]
+        assert recovery["stopping"] and not recovery["can_stop"]
+        assert "stop_token" not in recovery
     with pytest.raises(ActionError):
         asyncio.run(run_work_action(app, 42, "stop_work", args))
 
-    data["active_execution"]["phase"] = "Implementing"
+    data["active_execution"]["phase"] = "Running codex"
     replacement = stop.register(task_id, run.branch)
     try:
         fresh = build_content(data, {}, {})["running"]
@@ -267,14 +309,15 @@ def test_snapshot_idle_keeps_running_null():
 
 
 def test_snapshot_stop_views_share_one_status_read(monkeypatch):
-    from ai_agent.bot import snapshot_publisher
+    from ai_agent import implementation_stop
+    from ai_agent.bot.snapshot_publisher import build_content
 
     active = {"branch": "feature/test"}
     status = MagicMock(
         return_value={"can_stop": False, "stopping": True, "queue_policy": "pause"}
     )
-    monkeypatch.setattr(snapshot_publisher, "current_status", status)
-    content = snapshot_publisher.build_content({"active_execution": active}, {}, {})
+    monkeypatch.setattr(implementation_stop, "current_status", status)
+    content = build_content({"active_execution": active}, {}, {})
     status.assert_called_once_with(active)
     assert content["running"]["can_stop"] == content["implementation_stop"]["can_stop"]
     assert content["running"]["stopping"] == content["implementation_stop"]["stopping"]

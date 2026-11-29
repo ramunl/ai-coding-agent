@@ -26,7 +26,6 @@ from ai_agent.bot.atomic_file import write_json_atomic
 from ai_agent.bot.setup_view import ModelChoices, files_part, state_part
 from ai_agent.bot.state import snapshot
 from ai_agent.config import ACTION_RESULTS_FILE, IMAGE_STORAGE_CAP_BYTES
-from ai_agent.implementation_stop import current_status
 from ai_agent.provider_limits import limits_snapshot, poll_limits
 from ai_agent.task_images import usage
 from ai_agent.task_pulls import track_forever as track_pulls
@@ -76,10 +75,8 @@ def build_content(
     usage_details: dict | None = None,
 ) -> dict:
     """Everything the Coding window shows, minus the timestamps."""
-    stop_status = current_status(user_data.get("active_execution"))
     content = {
         "format": SNAPSHOT_FORMAT,
-        "implementation_stop": stop_status,
         "queue_paused": bool(user_data.get("task_queue"))
         and not user_data.get("queue_runner_active", False),
         "image_storage": (
@@ -92,14 +89,6 @@ def build_content(
         "limits": limits_snapshot(),
         **versions,
     }
-    running = content["running"]
-    if running is not None:
-        running["can_stop"] = stop_status["can_stop"]
-        running["stopping"] = stop_status["stopping"]
-        if "stop_token" in stop_status:
-            running["stop_token"] = stop_status["stop_token"]
-        else:
-            running.pop("stop_token", None)
     if setup is not None:
         content["setup"] = setup
     if token_usage is not None:

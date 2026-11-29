@@ -47,6 +47,7 @@ WORK_ACTIONS = (
     "confirm_work",
     "cancel_pending",
     "stop_work",
+    "stop_run",
     "remove_queued",
     "start_work",
     "discuss_plan",
@@ -97,7 +98,7 @@ def refusal(action: str, args: dict[str, Any], user_data: MutableMapping) -> str
         from ai_agent.actions import busy_reason
 
         return busy_reason(user_data)
-    if action == "stop_work":
+    if action in {"stop_work", "stop_run"}:
         return None  # Validated atomically against the provider below.
     pending_plan = user_data.get("pending_plan")
     pending = user_data.get("pending_implementation")
@@ -228,7 +229,7 @@ async def run_work_action(
     reason = refusal(action, args, ptb_app.user_data[owner_id])
     if reason:
         raise ActionError(reason)
-    if action == "stop_work":
+    if action in {"stop_work", "stop_run"}:
         from ai_agent.implementation_stop import request_current
 
         data = ptb_app.user_data[owner_id]
@@ -240,7 +241,7 @@ async def run_work_action(
             if task_id and task.get("id") == task_id:
                 task.update(stop_requested=True, autopilot=False, worker_failed=True)
         ptb_app.mark_data_for_update_persistence(user_ids=owner_id)
-        return "Stopping implementation; recovering saved work. Remaining queue pauses."
+        return "Stopping requested; cleanup is pending. Remaining queue pauses."
     update = chat_update(ptb_app.bot, owner_id)
     context = CallbackContext(ptb_app, chat_id=owner_id, user_id=owner_id)
     if action == "fix_merge_conflicts":

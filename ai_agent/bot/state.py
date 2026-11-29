@@ -415,6 +415,8 @@ def snapshot(context: Any) -> dict:
     a UI needs to render and deliberately omits bulky or sensitive fields
     (full diffs, logs, generated prompts).
     """
+    from ai_agent.implementation_stop import current_status, running_snapshot
+
     data = _data(context)
     merge_conflict = dict(data.get("pending_merge_conflict") or {})
     if merge_conflict.get("status") == "running" and not data.get(
@@ -427,6 +429,7 @@ def snapshot(context: Any) -> dict:
     plan = data.get("pending_plan")
     pending = data.get("pending_implementation")
     execution = data.get("active_execution")
+    stop_status = current_status(execution if isinstance(execution, dict) else None)
     last = last_execution(context)
     now = int(time.time())
     live_progress = progress(execution, now=now)
@@ -439,7 +442,8 @@ def snapshot(context: Any) -> dict:
     return {
         "initiatives": initiative_statuses(data, now=now),
         "context_recovery_pending": bool(data.get("context_recovery_pending")),
-        "running": dict(execution) if isinstance(execution, dict) else None,
+        "running": running_snapshot(execution, stop_status),
+        "implementation_stop": stop_status,
         "progress": live_progress,
         "queue": [
             {
