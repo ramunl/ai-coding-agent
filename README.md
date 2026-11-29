@@ -559,7 +559,10 @@ PR refs change. It never merges the PR into the base branch.
 
 The managed agent/dashboard repositories use their fixed verification profiles.
 Other repositories need an npm test script plus lockfile, or a pytest project
-with `requirements-dev.txt`. Unsupported checks and failed tests block the push.
+with `requirements-dev.txt`. If a repository check rejects a provider's resolution,
+the agent verifies the PR refs again and gives the provider one fresh checkout of
+the same conflict, together with the failed check's diagnostic. The retry runs
+the full verification profile. A second failure or a setup error blocks the push.
 Progress and the final result appear in Telegram and the dashboard. A restarted
 run is shown as interrupted: inspect the PR before retrying.
 

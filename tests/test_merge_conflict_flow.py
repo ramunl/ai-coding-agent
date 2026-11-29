@@ -68,19 +68,98 @@ def test_complete_flow_updates_only_pr_head_and_preserves_dirty_checkout(repo, w
     assert len(checks) == 1 and not checks[0].exists()
 
 
-def test_failed_checks_never_publish(repo, wired, monkeypatch):
-    project, target, _ = wired
+@pytest.mark.parametrize("repair_succeeds", [True, False])
+def test_failed_resolution_retries_once_from_original_conflict(
+    repo, wired, monkeypatch, repair_succeeds
+):
+    project, target, checks = wired
+    prompts = []
+    first_failure = "FAILED tests/test_example.py::test_both_changes"
 
-    def fail(*_):
-        raise RuntimeError("tests failed")
+    def provider(prompt, agent):
+        checkout = isolation.current_sandbox().path
+        assert git(checkout, "ls-files", "--unmerged", "--", "shared.txt")
+        if checks:
+            assert not checks[0].exists() and checkout != checks[0]
+        prompts.append(prompt)
+        (checkout / "shared.txt").write_text(f"resolution {len(prompts)}\n")
+
+    def verify(checkout, _):
+        checks.append(checkout)
+        if len(checks) == 1:
+            raise flow.MergeVerificationError(first_failure)
+        if not repair_succeeds:
+            raise flow.MergeVerificationError("second failure")
+
+    monkeypatch.setattr(workflow, "run_implementation_agent", provider)
+    monkeypatch.setattr(flow, "check_merge", verify)
+    if repair_succeeds:
+        assert "Updated PR" in flow.fix_pinned_conflicts(project, target)
+    else:
+        with pytest.raises(flow.MergeVerificationError, match="second failure"):
+            flow.fix_pinned_conflicts(project, target)
+    assert len(checks) == len(prompts) == 2
+    assert first_failure not in prompts[0] and first_failure in prompts[1]
+    assert all(not checkout.exists() for checkout in checks)
+    head = git(repo.source, "ls-remote", repo.remote, "refs/heads/feature").split()[0]
+    if repair_succeeds:
+        assert git(repo.source, "show", f"{head}:shared.txt") == "resolution 2"
+        assert git(repo.source, "rev-parse", f"{head}^@").splitlines() == [
+            target.head_sha,
+            target.base_sha,
+        ]
+    else:
+        assert head == target.head_sha
+
+
+def test_setup_failure_never_retries_or_publishes(repo, wired, monkeypatch):
+    project, target, _ = wired
+    calls = []
+
+    def fail(checkout, _):
+        calls.append(checkout)
+        raise RuntimeError("setup failed")
 
     monkeypatch.setattr(flow, "check_merge", fail)
-    with pytest.raises(RuntimeError, match="tests failed"):
+    with pytest.raises(RuntimeError, match="setup failed"):
         flow.fix_pinned_conflicts(project, target)
+    assert len(calls) == 1
     assert (
         git(repo.source, "ls-remote", repo.remote, "refs/heads/feature").split()[0]
         == repo.head
     )
+
+
+def test_clean_merge_check_failure_has_no_provider_retry(repo, wired, monkeypatch):
+    project, target, checks = wired
+    # Force a clean merge of the base into its ancestor with --no-ff.
+    target = replace(target, head_sha=git(repo.source, "rev-parse", f"{repo.head}^"))
+
+    def fail(checkout, _):
+        checks.append(checkout)
+        raise flow.MergeVerificationError("clean merge failed")
+
+    monkeypatch.setattr(flow, "check_merge", fail)
+    monkeypatch.setattr(workflow, "run_implementation_agent", lambda *_: pytest.fail())
+    with pytest.raises(flow.MergeVerificationError, match="clean merge failed"):
+        flow.fix_pinned_conflicts(project, target)
+    assert len(checks) == 1
+
+
+def test_moved_target_after_failed_check_aborts_retry(repo, wired, monkeypatch):
+    project, target, checks = wired
+
+    def fail(checkout, _):
+        checks.append(checkout)
+        raise flow.MergeVerificationError("failed check")
+
+    monkeypatch.setattr(flow, "check_merge", fail)
+    monkeypatch.setattr(
+        flow, "validate_merge_conflict_pr", lambda _: replace(target, base_sha="a" * 40)
+    )
+    with pytest.raises(RuntimeError, match="branches moved"):
+        flow.fix_pinned_conflicts(project, target)
+    assert len(checks) == 1
 
 
 def test_moved_base_never_publishes(repo, wired, monkeypatch):
