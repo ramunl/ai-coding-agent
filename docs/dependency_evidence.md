@@ -19,7 +19,9 @@ Policies:
   draft, in the captured repository, with the exact archived attempt head. This
   does not assert passing CI or a review approval.
 * `merged_in_checkout`: GitHub confirms a merged PR and its merge commit is an
-  ancestor of HEAD in the predecessor's captured checkout. Squash merges use the
+  ancestor of HEAD in the predecessor's captured checkout. If conflict resolution
+  changed the PR head, GitHub must confirm that the final head contains every
+  archived attempt commit. Squash merges use the
   merge commit, not the original feature head. If a verified merged prerequisite
   is absent locally, admission may fetch and fast-forward the registered base
   branch as described below. Insufficient shallow history remains unknown.

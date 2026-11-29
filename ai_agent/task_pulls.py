@@ -349,8 +349,8 @@ def verified_pull(repository: str, url: str, head_sha: str | set[str]) -> dict:
 
     Reviewable means open, explicitly non-draft, and bound to the archived
     attempt head in the captured repository. It does not claim CI or approval.
-    Kept strict for dependency callers: the live head must still be one of the
-    archived attempt commits.
+    A merged PR may have received repairs after archival. In that case GitHub
+    must confirm that its final head descends from every archived commit.
     """
     heads = {head_sha} if isinstance(head_sha, str) else head_sha
     if (
@@ -362,6 +362,25 @@ def verified_pull(repository: str, url: str, head_sha: str | set[str]) -> dict:
     ):
         raise ValueError("Missing identity-bound PR evidence")
     facts = pull_facts(repository, url)
-    if facts["head"] not in heads:
+    if facts["head"] in heads:
+        return facts
+    if not facts["merged"]:
         raise ValueError("PR head does not match the archived identity")
+    for commit in sorted(heads):
+        # Page two omits the first page's file patches. Comparison metadata
+        # covers the full pair of pinned SHAs even when this page is empty.
+        comparison = github_request(
+            "GET",
+            f"/repos/{repository}/compare/{commit}...{facts['head']}",
+            query={"page": "2", "per_page": "1"},
+            timeout=10,
+            max_bytes=256 * 1024,
+        )
+        if (
+            not isinstance(comparison, dict)
+            or comparison.get("status") != "ahead"
+            or (comparison.get("base_commit") or {}).get("sha") != commit
+            or (comparison.get("merge_base_commit") or {}).get("sha") != commit
+        ):
+            raise ValueError("Merged PR head does not contain the archived identity")
     return facts
