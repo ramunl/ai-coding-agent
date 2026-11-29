@@ -59,6 +59,7 @@ PERSISTENT_KEYS = frozenset(
         "run_duration_history",
         "pending_plan",
         "pending_implementation",
+        "pending_merge_conflict",  # Pinned base/head refs+SHAs survive a restart.
         "pending_bugfix_clarification",  # Includes owned bug-report image references.
         "task_queue",
         "next_task_id",
@@ -81,6 +82,7 @@ PERSISTENT_KEYS = frozenset(
 # active_execution would report work that died with the old process.
 TRANSIENT_KEYS = frozenset(
     {
+        "merge_conflict_active",
         "active_execution",
         "queue_runner_active",
         "argument_prompt",
@@ -104,6 +106,8 @@ def planning_guard(
 ) -> Iterator[None]:
     """Block project switches across the whole planning flow, including replies."""
     data = _data(context)
+    if data.get("merge_conflict_active"):
+        raise RuntimeError("A merge conflict fix is running; wait for it to finish.")
     token = None
     receipt_token = None
     if current_context.get() is None and identity is not None:
@@ -411,12 +415,21 @@ def snapshot(context: Any) -> dict:
     a UI needs to render and deliberately omits bulky or sensitive fields
     (full diffs, logs, generated prompts).
     """
-    from ai_agent.implementation_stop import running_snapshot
+    from ai_agent.implementation_stop import current_status, running_snapshot
 
     data = _data(context)
+    merge_conflict = dict(data.get("pending_merge_conflict") or {})
+    if merge_conflict.get("status") == "running" and not data.get(
+        "merge_conflict_active"
+    ):
+        merge_conflict.update(
+            status="interrupted",
+            message="Agent restarted during this fix. Check the PR before retrying.",
+        )
     plan = data.get("pending_plan")
     pending = data.get("pending_implementation")
     execution = data.get("active_execution")
+    stop_status = current_status(execution if isinstance(execution, dict) else None)
     last = last_execution(context)
     now = int(time.time())
     live_progress = progress(execution, now=now)
@@ -429,7 +442,8 @@ def snapshot(context: Any) -> dict:
     return {
         "initiatives": initiative_statuses(data, now=now),
         "context_recovery_pending": bool(data.get("context_recovery_pending")),
-        "running": running_snapshot(execution),
+        "running": running_snapshot(execution, stop_status),
+        "implementation_stop": stop_status,
         "progress": live_progress,
         "queue": [
             {
@@ -466,6 +480,7 @@ def snapshot(context: Any) -> dict:
         "bugfix_questions": _bugfix_questions(data),
         "tasks": [task_view(task, data, now=now) for task in data.get("tasks") or []],
         "worker": worker_view(data, time.time()),
+        "merge_conflict": merge_conflict,
         "thinking": dict(data["thinking"])
         if isinstance(data.get("thinking"), dict)
         else None,

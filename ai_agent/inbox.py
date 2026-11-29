@@ -99,6 +99,11 @@ ACTIONS: dict[str, dict[str, Any]] = {
     "set_planner": {"value": _PLANNERS},
     "set_implementer": {"value": _IMPLEMENTERS},
     "switch_model": {"tool": _MODEL_TOOLS, "model": _MODEL},
+    "fix_merge_conflicts": {
+        "url": re.compile(
+            r"https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]*\Z"
+        )
+    },
     "approve_plan": {},
     "confirm_work": {},
     "cancel_pending": {},
@@ -113,6 +118,7 @@ ACTIONS: dict[str, dict[str, Any]] = {
     "set_autopilot": {"task": _TASK_ID, "value": ("on", "off")},
     "start_task": {"task": _TASK_ID},
     "reopen_task": {"task": _TASK_ID},
+    "fix_task_conflicts": {"task": _TASK_ID},
     "reconcile_task": {"task": _TASK_ID},
     "resolve_task_blockage": {"task": _TASK_ID},
     "cancel_start": {"task": _TASK_ID},
@@ -131,6 +137,7 @@ ACTIONS: dict[str, dict[str, Any]] = {
     "worker_review": {},
 }
 WORK_ACTIONS = (
+    "fix_merge_conflicts",
     "approve_plan",
     "confirm_work",
     "cancel_pending",
@@ -140,6 +147,7 @@ WORK_ACTIONS = (
     "start_work",
     "discuss_plan",
     "answer_bugfix",
+    "fix_task_conflicts",
     "create_task",
     "start_task",
     "reopen_task",

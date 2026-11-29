@@ -151,14 +151,13 @@ def stopping_cleanup(active: dict) -> Iterator[None]:
             _cleanup[:] = [item for item in _cleanup if item is not active]
 
 
-def running_snapshot(active: dict | None) -> dict | None:
+def running_snapshot(active: dict | None, capability: dict) -> dict | None:
     """Add current authority without trusting capability fields in saved state."""
     if not isinstance(active, dict):
         return None
     result = dict(active)
     for key in ("can_stop", "stopping", "stop_token"):
         result.pop(key, None)
-    capability = current_status(active)
     result.update(
         {
             key: capability[key]
