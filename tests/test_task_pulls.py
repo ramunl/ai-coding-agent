@@ -44,6 +44,27 @@ class TaskPullTests(unittest.IsolatedAsyncioTestCase):
         os.environ.clear()
         os.environ.update(self.previous_env)
 
+    async def test_repaired_head_tracks_pr_closure_and_reopening_without_settling_task(
+        self,
+    ):
+        from ai_agent.merge_conflict import task_merge_conflict_url
+
+        url = "https://github.com/ramunl/repo/pull/108"
+        self.task["pr_url"] = url
+        facts = {"url": url, "state": "closed", "merged": True}
+        evidence = self.pulls.PullEvidence(EvidenceStatus.MISMATCHED, pull=facts)
+        with patch.object(self.pulls, "evidence_for", return_value=evidence):
+            self.assertTrue(await self.pulls.check_once(self.data))
+            self.assertFalse(await self.pulls.check_once(self.data))
+            self.assertEqual(self.task["stage"], "pr")
+            self.assertIsNone(task_merge_conflict_url(self.task))
+            facts.update(merged=False)
+            self.assertTrue(await self.pulls.check_once(self.data))
+            self.assertEqual(self.task["closed_pr"]["state"], "closed")
+            facts.update(state="open")
+            self.assertTrue(await self.pulls.check_once(self.data))
+            self.assertEqual(task_merge_conflict_url(self.task), url)
+
     def test_asks_github_for_the_branch_read_only(self) -> None:
         calls = []
 

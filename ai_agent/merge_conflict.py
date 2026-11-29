@@ -35,6 +35,16 @@ class MergeConflictError(ValueError):
     """A PR reference that cannot be used for a merge-conflict fix."""
 
 
+class ClosedPullRequestError(MergeConflictError):
+    """GitHub has already settled the requested PR."""
+
+    def __init__(self, number: int, merged: bool) -> None:
+        """Keep the terminal PR state separate from a failed resolution."""
+        self.state = "merged" if merged else "closed"
+        outcome = "already merged" if merged else "closed without merging"
+        super().__init__(f"PR #{number} is {outcome}.")
+
+
 def _single_pull_reference(text: str) -> tuple[str, int]:
     """Return the (owner/repo, number) of the one PR URL in the text."""
     urls = extract_urls(text)
@@ -93,6 +103,8 @@ def validate_merge_conflict_pr(text: str) -> MergeConflictTarget:
     ensure_github_configured()
     pull_data = github_request("GET", f"/repos/{active}/pulls/{number}")
 
+    if pull_data.get("state") == "closed":
+        raise ClosedPullRequestError(number, pull_data.get("merged") is True)
     if pull_data.get("state") != "open":
         raise MergeConflictError(
             f"PR #{number} is not open (state: {pull_data.get('state')})."
@@ -131,10 +143,21 @@ def validate_merge_conflict_pr(text: str) -> MergeConflictTarget:
     )
 
 
+def terminal_pr_state(task: dict) -> str | None:
+    """Report a terminal observation only for the same saved PR URL."""
+    seen = task.get("closed_pr") or {}
+    if seen.get("url") == task.get("pr_url") and seen.get("state") in {
+        "closed",
+        "merged",
+    }:
+        return seen["state"]
+    return None
+
+
 def task_merge_conflict_url(task: dict) -> str | None:
     """Expose resolution only for a PR-open task with a saved GitHub PR URL."""
     url = task.get("pr_url")
-    if task.get("stage") != "pr" or not isinstance(url, str):
+    if task.get("stage") != "pr" or not isinstance(url, str) or terminal_pr_state(task):
         return None
     if not url.startswith(("https://github.com/", "https://www.github.com/")):
         return None

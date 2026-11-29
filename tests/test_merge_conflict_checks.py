@@ -39,10 +39,8 @@ def test_npm_install_failure_is_a_setup_error(tmp_path, monkeypatch):
 def test_failure_keeps_progress_and_stderr_within_dashboard_limit(
     tmp_path, monkeypatch
 ):
-    from ai_agent import config
-
     secret = "test-only-token"
-    monkeypatch.setattr(config, "GITHUB_TOKEN", secret)
+    monkeypatch.setattr(checks.config, "GITHUB_TOKEN", secret)
     (tmp_path / "package.json").write_text('{"scripts":{"test":"node --test"}}')
 
     def run(argv, **kwargs):

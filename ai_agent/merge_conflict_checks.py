@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from ai_agent.config import WORKER_ISOLATION_ENABLED, redact_sensitive
+from ai_agent import config
 from ai_agent.provider_process import grouped_run
 from ai_agent.verification import commands_for
 from ai_agent.verification_environment import (
@@ -28,7 +28,7 @@ def _failure_detail(stdout: str, stderr: str) -> str:
     details = []
     for name, output in streams:
         limit = 1440 // len(streams)
-        lines = redact_sensitive(output).splitlines()
+        lines = config.redact_sensitive(output).splitlines()
         failures = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
         if failures:
             summary = "\n".join(line[:240] for line in failures[:6])[:limit]
@@ -67,7 +67,7 @@ def check_merge(checkout: Path, project: str) -> None:
             verification_argv(command, python),
             cwd=checkout,
             env=command_environment(python),
-            isolated=WORKER_ISOLATION_ENABLED,
+            isolated=config.WORKER_ISOLATION_ENABLED,
             timeout=1800,
             stdin=subprocess.DEVNULL,
             text=True,

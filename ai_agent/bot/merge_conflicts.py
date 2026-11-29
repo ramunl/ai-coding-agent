@@ -18,11 +18,13 @@ from ai_agent.bot.transport import (
 )
 from ai_agent.config import redact_sensitive
 from ai_agent.merge_conflict import (
+    ClosedPullRequestError,
     MergeConflictTarget,
     validate_merge_conflict_pr,
 )
 from ai_agent.merge_conflict_flow import fix_pinned_conflicts
 from ai_agent.projects import active_project
+from ai_agent.tasks import find_task
 
 
 def _pinned_message(target: MergeConflictTarget) -> str:
@@ -68,6 +70,7 @@ async def fix_merge_conflicts(
     # Set the busy marker before the first await to exclude duplicate requests
     # and project switches, including during remote PR validation.
     data = context.user_data
+    task = find_task(data, task_id) if task_id else None
     data["merge_conflict_active"] = True
     data["planning_active"] = data.get("planning_active", 0) + 1
     try:
@@ -101,6 +104,19 @@ async def fix_merge_conflicts(
             await work
             raise
         data["pending_merge_conflict"].update(status="done", message=result)
+        await reply_chunks(update, result)
+    except ClosedPullRequestError as error:
+        result = str(error)
+        record = {"status": "done", "message": result, "url": text}
+        if task_id is not None:
+            record["task_id"] = task_id
+            if (
+                task is not None
+                and find_task(data, task_id) is task
+                and task.get("pr_url") == text
+            ):
+                task["closed_pr"] = {"url": text, "state": error.state}
+        data["pending_merge_conflict"] = record
         await reply_chunks(update, result)
     except Exception as error:
         message = redact_sensitive(str(error))[:2000]

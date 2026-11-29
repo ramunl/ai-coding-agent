@@ -261,6 +261,16 @@ async def check_once(data: MutableMapping) -> bool:
             task.get("stage"),
         ):
             continue
+        pull = evidence.pull
+        if pull and task.get("pr_url") and pull.get("url") == task["pr_url"]:
+            state = "merged" if pull.get("merged") is True else pull.get("state")
+            if state in {"merged", "closed"}:
+                observation = {"url": pull["url"], "state": state}
+                if task.get("closed_pr") != observation:
+                    task["closed_pr"] = observation
+                    changed = True
+            elif state == "open" and task.pop("closed_pr", None) is not None:
+                changed = True
         if evidence.status is EvidenceStatus.VERIFIED:
             changed |= apply_pull(task, evidence.pull)
         elif evidence.status is EvidenceStatus.ABSENT:

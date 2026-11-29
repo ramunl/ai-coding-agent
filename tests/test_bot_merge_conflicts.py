@@ -21,6 +21,33 @@ class FakeMessage:
 
 
 class MergeConflictsBotTests(TelegramTestCase):
+    def test_stale_task_tap_reports_merged_and_hides_action(self):
+        bot = importlib.import_module("ai_agent.bot.merge_conflicts")
+        from ai_agent.merge_conflict import task_merge_conflict_url
+
+        url = "https://github.com/owner/repo/pull/108"
+        task = {"id": "abcd1234", "pr_url": url, "stage": "pr"}
+        message = FakeMessage()
+        update = types.SimpleNamespace(
+            effective_chat=types.SimpleNamespace(id=123), message=message
+        )
+        context = types.SimpleNamespace(args=[url], user_data={"tasks": [task]})
+        with (
+            patch.object(
+                bot,
+                "validate_merge_conflict_pr",
+                side_effect=bot.ClosedPullRequestError(108, True),
+            ),
+            patch.object(bot, "fix_pinned_conflicts") as resolver,
+        ):
+            asyncio.run(bot.fix_merge_conflicts(update, context, task_id=task["id"]))
+        resolver.assert_not_called()
+        self.assertEqual(message.replies, ["PR #108 is already merged."])
+        self.assertIsNone(task_merge_conflict_url(task))
+        self.assertEqual(context.user_data["pending_merge_conflict"]["status"], "done")
+        task["pr_url"] = url + "0"
+        self.assertEqual(task_merge_conflict_url(task), task["pr_url"])
+
     def test_fixmerge_without_url_prompts_owner(self) -> None:
         bot = importlib.import_module("ai_agent.bot.merge_conflicts")
         update = types.SimpleNamespace(

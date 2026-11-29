@@ -93,9 +93,17 @@ class MergeConflictTests(unittest.TestCase):
         request.assert_not_called()
 
     def test_rejects_closed_pr(self) -> None:
-        with self.assertRaisesRegex(MergeConflictError, "not open"):
+        with self.assertRaisesRegex(MergeConflictError, "closed without merging"):
             self._validate(
                 f"https://github.com/{ACTIVE}/pull/5", _payload(state="closed")
+            )
+
+    def test_merged_pr_is_identified_before_branch_lookup(self) -> None:
+        with self.assertRaisesRegex(MergeConflictError, "already merged"):
+            self._validate(
+                f"https://github.com/{ACTIVE}/pull/5",
+                _payload(state="closed", merged=True),
+                {},
             )
 
     def test_rejects_fork_by_head_repository(self) -> None:

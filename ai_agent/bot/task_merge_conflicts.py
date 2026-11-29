@@ -8,7 +8,7 @@ from ai_agent.actions import ActionError, busy_reason
 from ai_agent.bot import task_actions, work_actions
 from ai_agent.bot.merge_conflicts import fix_merge_conflicts
 from ai_agent.github_links import parse_github_reference
-from ai_agent.merge_conflict import task_merge_conflict_url
+from ai_agent.merge_conflict import task_merge_conflict_url, terminal_pr_state
 from ai_agent.projects import ProjectError, get_project
 from ai_agent.tasks import find_task
 
@@ -36,6 +36,8 @@ def _saved_target(task: dict) -> tuple[str, str]:
 async def run(ptb_app: Any, owner_id: int, task: dict) -> str:
     """Start the common resolver using server-owned task data, never a client URL."""
     data = ptb_app.user_data[owner_id]
+    if state := terminal_pr_state(task):
+        return f"The task's PR is already {state}. {task['pr_url']}"
     reason = task_actions.start_refusal(data) or busy_reason(data)
     if reason:
         raise ActionError(f"Cannot resolve task conflicts: {reason}.")

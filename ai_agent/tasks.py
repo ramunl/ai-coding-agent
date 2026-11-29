@@ -22,7 +22,7 @@ from collections.abc import MutableMapping
 from typing import Any
 
 from ai_agent.context_projection import task_context_status
-from ai_agent.merge_conflict import task_merge_conflict_url
+from ai_agent.merge_conflict import task_merge_conflict_url, terminal_pr_state
 from ai_agent.task_groups import group_title
 from ai_agent.task_images import remove
 from ai_agent.task_reopen import attempt_history, can_reopen
@@ -296,6 +296,7 @@ def view(task: dict, data: MutableMapping, *, now: int | None = None) -> dict:
         "note": task.get("note"),
         "branch": task.get("branch"),
         "pr_url": task.get("pr_url"),
+        "terminal_pr_state": terminal_pr_state(task),
         "merged_at": task.get("merged_at"),
         "merge_commit": task.get("merge_commit"),
         "pr_evidence": task.get("pr_evidence"),
