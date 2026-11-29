@@ -14,6 +14,10 @@ from ai_agent.verification_environment import (
 )
 
 
+class MergeVerificationError(RuntimeError):
+    """A repository check ran and rejected the candidate merge."""
+
+
 def _failure_detail(output: str) -> str:
     """Keep pytest failure names visible in the dashboard's bounded message."""
     lines = redact_sensitive(output).splitlines()
@@ -42,7 +46,12 @@ def check_merge(checkout: Path, project: str) -> None:
                 "No supported verification profile for this project."
             ) from None
 
-    def checked(command: tuple[str, ...], python: Path | None = None) -> None:
+    def checked(
+        command: tuple[str, ...],
+        python: Path | None = None,
+        *,
+        failure: type[RuntimeError] = MergeVerificationError,
+    ) -> None:
         result = grouped_run(
             verification_argv(command, python),
             cwd=checkout,
@@ -54,13 +63,13 @@ def check_merge(checkout: Path, project: str) -> None:
             max_output_chars=8192,
         )
         if result.returncode:
-            raise RuntimeError(
+            raise failure(
                 f"Merge verification failed: {' '.join(command)}\n"
                 f"{_failure_detail(result.stdout or result.stderr or '')}"
             )
 
     if any(command[0] == "npm" for command in commands):
-        checked(("npm", "ci", "--ignore-scripts"))
+        checked(("npm", "ci", "--ignore-scripts"), failure=RuntimeError)
     with python_environment(checkout, commands) as python:
         for command in commands:
             checked(command, python)

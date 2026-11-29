@@ -19,8 +19,19 @@ def test_failed_command_blocks_checks(tmp_path, monkeypatch):
             returncode=1, stdout="test failure", stderr=""
         ),
     )
-    with pytest.raises(RuntimeError, match="test failure"):
+    with pytest.raises(checks.MergeVerificationError, match="test failure"):
         checks.check_merge(tmp_path, "ai-coding-agent")
+
+
+def test_npm_install_failure_is_a_setup_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        checks,
+        "grouped_run",
+        lambda *_, **__: SimpleNamespace(returncode=1, stdout="install failed"),
+    )
+    with pytest.raises(RuntimeError, match="npm ci") as caught:
+        checks.check_merge(tmp_path, "ai-dashboard")
+    assert not isinstance(caught.value, checks.MergeVerificationError)
 
 
 def test_unknown_project_without_checks_is_blocked(tmp_path):
