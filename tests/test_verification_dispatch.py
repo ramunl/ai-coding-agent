@@ -65,7 +65,11 @@ def test_empty_profile_no_longer_falls_back_to_implementation():
     outline = plan_outline(state())
     assert "no execution profile" in outline["steps"][0]
     assert PAGE_PROFILE in outline["steps"][0]
-    assert "cannot run as an implementation" in render_plan(state())
+    assert outline["approval_blocker"] == outline["steps"][0]
+    assert "Needs revision" in render_plan(state())
+    assert "/approve" not in render_plan(state())
+    assert "/discuss" in render_plan(state())
+    assert not plan_outline(state(PAGE_PROFILE))["approval_blocker"]
 
 
 def test_missing_profile_rejects_approval_and_old_pending_approval(monkeypatch):

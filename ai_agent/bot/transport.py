@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from telegram import ForceReply, Update
+from telegram import ForceReply, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from ai_agent.config import CHAT_ID, MAX_TELEGRAM_MESSAGE_LENGTH, redact_sensitive
@@ -29,7 +29,9 @@ def require_authorized(update: Update) -> bool:
     return False
 
 
-async def reply_chunks(update: Update, text: str) -> None:
+async def reply_chunks(
+    update: Update, text: str, *, reply_markup: InlineKeyboardMarkup | None = None
+) -> None:
     """Redact secrets and split replies to fit Telegram message limits."""
     if not update.message:
         return
@@ -40,9 +42,11 @@ async def reply_chunks(update: Update, text: str) -> None:
         return
 
     for start in range(0, len(text), MAX_TELEGRAM_MESSAGE_LENGTH):
-        await update.message.reply_text(
-            text[start : start + MAX_TELEGRAM_MESSAGE_LENGTH]
-        )
+        chunk = text[start : start + MAX_TELEGRAM_MESSAGE_LENGTH]
+        if reply_markup is not None and start + len(chunk) == len(text):
+            await update.message.reply_text(chunk, reply_markup=reply_markup)
+        else:
+            await update.message.reply_text(chunk)
 
 
 async def send_rich_message(

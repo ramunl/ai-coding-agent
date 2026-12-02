@@ -42,6 +42,7 @@ from ai_agent.plan_state import (
     render_plan,
     repository_mismatch,
     revise_plan_state,
+    verification_blocker,
 )
 from ai_agent.planner import (
     assess_bugfix_report,
@@ -56,8 +57,19 @@ from ai_agent.task_reopen import enforce_attempt_branch
 from ai_agent.task_split import SplitError, split_pending
 from ai_agent.tasks import find_task
 from ai_agent.workflow import slugify_branch_name
+from ai_agent_common import keyboard
 
 logger = logging.getLogger(__name__)
+
+
+async def _reply_plan(update: Update, plan: PlanState, text: str) -> None:
+    """Offer a revision directly when verification blocks approval."""
+    if verification_blocker(plan):
+        await reply_chunks(
+            update, text, reply_markup=keyboard([("Revise plan", "command:discuss")])
+        )
+    else:
+        await reply_chunks(update, text)
 
 
 async def plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -89,7 +101,7 @@ async def plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         plan_state.images = list(images)
         context.user_data["pending_plan"] = plan_state
         forget_pending_implementation(context)
-        await reply_chunks(update, render_plan(plan_state))
+        await _reply_plan(update, plan_state, render_plan(plan_state))
 
 
 async def discuss(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -153,8 +165,9 @@ async def discuss(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         enforce_attempt_branch(task, revised, context.user_data.get("tasks", []))
         context.user_data["pending_plan"] = revised
         forget_pending_implementation(context)
-        await reply_chunks(
+        await _reply_plan(
             update,
+            revised,
             f"Plan updated (Revision {revised.revision})\n\n{render_plan(revised)}",
         )
 
@@ -171,6 +184,9 @@ def _not_here(plan_state: PlanState) -> str | None:
             + " Revise the plan before approval."
         )
     document = parse_plan_document(plan_state.plan_text, plan_state.feature)
+    blocker = verification_blocker(plan_state)
+    if blocker:
+        return blocker
     names = [item["name"] for item in document.repositories]
     if not names:
         return None
@@ -197,7 +213,7 @@ async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
     if refusal:
         logger.warning("Plan approval rejected for %s: %s", plan_state.id, refusal)
-        await reply_chunks(update, refusal)
+        await _reply_plan(update, plan_state, refusal)
         return
 
     approve_plan(plan_state)
@@ -232,7 +248,7 @@ async def showplan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not plan_state:
         await reply_chunks(update, "No pending plan.")
         return
-    await reply_chunks(update, render_plan(plan_state))
+    await _reply_plan(update, plan_state, render_plan(plan_state))
 
 
 async def history(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -272,7 +288,10 @@ async def implement_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         if refusal:
             context.user_data["pending_plan"] = plan_state  # kept for /split
-            await reply_chunks(update, f"{render_plan(plan_state)}\n\n{refusal}")
+            text = render_plan(plan_state)
+            await _reply_plan(
+                update, plan_state, text if refusal in text else f"{text}\n\n{refusal}"
+            )
             return
 
         approve_plan(plan_state)

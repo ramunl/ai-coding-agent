@@ -162,6 +162,14 @@ def parse_verbosity(value: str) -> Verbosity | None:
     return None
 
 
+def verification_blocker(plan: PlanState) -> str:
+    """Explain why this revision cannot enter the verification runner."""
+    from ai_agent.verification import verification_preview
+
+    document = parse_plan_document(plan.plan_text, plan.feature)
+    return verification_preview(document, plan.repository_identity)[1]
+
+
 def render_plan(plan: PlanState) -> str:
     """Render a plan using the requested level of detail."""
     document = parse_plan_document(plan.plan_text, plan.feature)
@@ -181,9 +189,13 @@ def render_plan(plan: PlanState) -> str:
         "Summary:",
         document.summary,
     ]
-    from ai_agent.verification import plan_profile_outline
+    from ai_agent.verification import verification_preview
 
-    verification_steps = plan_profile_outline(document, plan.repository_identity)
+    verification_steps, blocker = verification_preview(
+        document, plan.repository_identity
+    )
+    if blocker:
+        lines.extend(["", "Needs revision", blocker])
     if verification_steps:
         lines.extend(["", *verification_steps])
     if document.repositories:
@@ -223,7 +235,10 @@ def render_plan(plan: PlanState) -> str:
         )
     if document.risks:
         lines.extend(["", "Risks:", *[f"- {risk}" for risk in document.risks]])
-    lines.extend(["", "Commands:", "- /discuss <feedback>", "- /approve", "- /cancel"])
+    lines.extend(["", "Commands:", "- /discuss <feedback>"])
+    if not blocker:
+        lines.append("- /approve")
+    lines.append("- /cancel")
     return "\n".join(lines)
 
 
@@ -245,9 +260,11 @@ def plan_outline(plan: PlanState) -> dict:
     def items(values: list) -> list[str]:
         return [short(value) for value in values[:OUTLINE_ITEMS]]
 
-    from ai_agent.verification import plan_profile_outline
+    from ai_agent.verification import verification_preview
 
-    verification_steps = plan_profile_outline(document, plan.repository_identity)
+    verification_steps, blocker = verification_preview(
+        document, plan.repository_identity
+    )
     return {
         "repository": short((plan.repository_identity or {}).get("project_name", "")),
         "can_split_milestones": bool(
@@ -258,7 +275,8 @@ def plan_outline(plan: PlanState) -> dict:
         "branch": short(document.branch),
         "summary": short(document.summary),
         "files": items(document.files),
-        "steps": items(verification_steps + document.steps),
+        "approval_blocker": short(blocker),
+        "steps": items(([blocker] if blocker else verification_steps) + document.steps),
         "risks": items(
             [
                 "Repository scope review required: " + issue

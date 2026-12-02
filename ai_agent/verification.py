@@ -76,12 +76,14 @@ def profile_outline(profile: str) -> list[str]:
     ]
 
 
-def plan_profile_outline(document: PlanDocument, identity: dict | None) -> list[str]:
+def verification_preview(
+    document: PlanDocument, identity: dict | None
+) -> tuple[list[str], str]:
     """Show both selected checks and a missing-profile blocker before approval."""
     try:
-        return profile_outline(approved_profile(document, identity))
+        return profile_outline(approved_profile(document, identity)), ""
     except ValueError as error:
-        return [str(error)]
+        return [], str(error)
 
 
 def approved_profile(document: PlanDocument, identity: dict | None) -> str:
@@ -95,17 +97,16 @@ def approved_profile(document: PlanDocument, identity: dict | None) -> str:
     )
     if not profile:
         if verification_only:
-            hint = (
-                "Use ai-dashboard:page-tests-v1 for npm test only, "
-                if name == "ai-dashboard"
-                else ""
-            )
-            raise ValueError(
-                "Verification-only plan has no execution profile. "
-                + hint
-                + "select a supported verification profile and revise before approval. "
-                "It cannot run as an implementation."
-            )
+            if name in _PACKAGES:
+                hint = f"Use {name}:baseline-v1 for the standard checks."
+                if name == "ai-dashboard":
+                    hint += " For page tests only, use ai-dashboard:page-tests-v1."
+            else:
+                hint = (
+                    "No automated profile is available for this repository. "
+                    "Revise the plan or cancel it."
+                )
+            raise ValueError(f"Verification-only plan has no execution profile. {hint}")
         return ""
     commands_for(profile)
     if (

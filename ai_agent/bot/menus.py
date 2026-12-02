@@ -9,6 +9,7 @@ from telegram.ext import ContextTypes
 
 from ai_agent.bot.constants import BOT_COMMANDS
 from ai_agent.bot.transport import require_authorized
+from ai_agent.plan_state import verification_blocker
 from ai_agent.projects import active_project
 from ai_agent_common import keyboard
 
@@ -35,9 +36,17 @@ async def send_command_menu(
     update: Update, context: ContextTypes.DEFAULT_TYPE, blocks: list[dict[str, Any]]
 ) -> None:
     """Send command reference text with a grid of executable buttons."""
+    plan = context.user_data.get("pending_plan")
+    needs_revision = plan and verification_blocker(plan)
     options = [
-        (f"/{command.command}", f"command:{command.command}")
+        (
+            "Revise plan"
+            if needs_revision and command.command == "discuss"
+            else f"/{command.command}",
+            f"command:{command.command}",
+        )
         for command in BOT_COMMANDS
+        if not (needs_revision and command.command == "approve")
     ]
     options.extend(
         [
