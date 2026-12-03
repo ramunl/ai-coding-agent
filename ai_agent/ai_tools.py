@@ -133,7 +133,7 @@ class ClaudeApiTool(AITool):
     images = True
     order = 1
     limits_key = "claude"
-    auth = functools.partial(_auth_probe, "claude")
+    auth = staticmethod(functools.partial(_auth_probe, "claude"))
     tokens = staticmethod(_unknown_tokens)
 
     def current_model(self) -> str:
@@ -215,7 +215,7 @@ class CodexTool(AITool):
     images = True
     order = 0
     limits_key = "codex"
-    auth = functools.partial(_auth_probe, "codex")
+    auth = staticmethod(functools.partial(_auth_probe, "codex"))
     tokens = staticmethod(codex_total_tokens)
 
     def current_model(self) -> str:
@@ -308,7 +308,7 @@ class ClaudeCodeTool(CliTool):
     images = False
     order = 2
     limits_key = "claude_code"
-    auth = functools.partial(_auth_probe, "claude-code")
+    auth = staticmethod(functools.partial(_auth_probe, "claude-code"))
 
     def limits(self) -> dict:
         """Return the last recorded Claude Code subscription reading."""
@@ -327,7 +327,7 @@ class DeepSeekTool(AITool):
     images = False
     order = 3
     limits_key = "deepseek"
-    auth = functools.partial(_auth_probe, "deepseek")
+    auth = staticmethod(functools.partial(_auth_probe, "deepseek"))
 
     def current_model(self) -> str:
         """Return the configured DeepSeek planner model."""
@@ -369,7 +369,7 @@ class OpenCodeTool(CliTool):
     images = False
     order = 4
     limits_key = "deepseek"
-    auth = functools.partial(_auth_probe, "opencode")
+    auth = staticmethod(functools.partial(_auth_probe, "opencode"))
     tokens = staticmethod(opencode.usage)
 
     def __init__(self) -> None:
