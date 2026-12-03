@@ -238,7 +238,9 @@ async def run_queued_implementation(
                 update, "Running approved verification checks; no model invocation."
             )
             try:
-                await asyncio.to_thread(run_verification, task["verification_profile"])
+                summary = await asyncio.to_thread(
+                    run_verification, task["verification_profile"]
+                )
             except (ImplementationStoppedError, NoCodeOutcomeError):
                 raise
             except (OSError, RuntimeError, ValueError) as error:
@@ -246,7 +248,7 @@ async def run_queued_implementation(
 
                 raise NoCodeOutcomeError(blocked_report(str(error))) from error
             await reply_chunks(
-                update, "Checks passed; recording the verification result."
+                update, summary or "Checks passed; recording the verification result."
             )
             return
         pull_request, commit_sha = await _publish_queued_implementation(

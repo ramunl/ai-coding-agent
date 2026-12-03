@@ -73,3 +73,29 @@ Claude preflight uses `claude --version` only. It does not invoke `claude config
 stat`: that unsupported command can be interpreted as a model prompt. Existing
 credential observers and actual provider failures retain their authentication
 semantics; a successful version check does not claim a valid login.
+
+## Home proxy gateway live baseline
+
+Select `home-proxy-gateway:live-baseline-v1` for the registered Pi checkout of
+`ramunl/home-proxy-gateway`. For an existing plan marked **Needs revision**, use
+**Revise plan**, request this profile, and review its checks before approval.
+
+The controller launches its installed verifier as the Pi gateway operator. It
+compares fresh dashboard selections, stored Manual pins and Xray TCP/UDP route
+tests for YouTube, Preply and RuTracker. It checks the exit of the private
+tunnel and fingerprints both DPI executables and active profiles. Route selection
+and tunnel connectivity do not establish video playback or live-call quality.
+
+The verifier uses the reviewed source and test layout from gateway commit
+`c41c606`, with mapped files replaced by their deployed bytes. Python and Node
+checks run in a disposable, offline Bubblewrap sandbox. The separate jsdom
+26.1.0 installer needs npm registry access. A changed test harness, missing
+operator access, or a failed check blocks completion.
+
+A verified mode-0600 archive under the operator's private
+`~/gateway-baselines/` contains the mapped source, panel routing, saved overrides,
+active DPI state, maintenance settings and checksums. Identical captures reuse
+an archive. The backup covers routing and source rollback only. The verification
+receipt stores sanitized observations, the tested source manifest fingerprint,
+the archive checksum and the successful commands. A deployed overlay that
+differs from Git cannot satisfy an exact-checkout dependency.

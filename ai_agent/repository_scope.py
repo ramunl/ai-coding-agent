@@ -25,6 +25,11 @@ Ruff check, Ruff format --check and the full Python pytest suite; the dashboard
 profile also runs npm test. For a dashboard task asking ONLY for the existing
 page tests (including confirming fixtures asserted by those tests), select
 "ai-dashboard:page-tests-v1": this runs npm test only, without Ruff or Python.
+For ramunl/home-proxy-gateway live Pi routing baseline verification, select
+"home-proxy-gateway:live-baseline-v1" with role verify, one repository and files [].
+It verifies live TCP and UDP route selections, Manual pins, the tunnel exit,
+a private routing/source backup and source checks against the installed files.
+Playback, calls, a full host restore and writing a report to Git are separate work.
 These profiles run directly without a model, commit or PR. A verification-only
 plan with an empty profile is rejected before approval; it never falls back to
 an editing model. For unsupported manual verification, explain the missing
