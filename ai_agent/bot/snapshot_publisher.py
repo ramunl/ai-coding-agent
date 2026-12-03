@@ -137,7 +137,9 @@ async def publish_forever(
         logger.warning("Snapshot: could not read versions: %s", error)
         versions = {"version": "unknown", "core": "unknown"}
     limits_task = asyncio.create_task(poll_limits())
-    pulls_task = asyncio.create_task(track_pulls(ptb_app, owner_id))
+    pull_wakeup = asyncio.Event()
+    pulls_task = asyncio.create_task(track_pulls(ptb_app, owner_id, wakeup=pull_wakeup))
+    ended_tasks = set()
     auth = auth_cache
     auth_task = asyncio.create_task(auth.refresh_forever())
     choices = ModelChoices()
@@ -155,6 +157,14 @@ async def publish_forever(
                 if sync_tasks(user_data):
                     # Not from a Telegram update, so PTB would not save it.
                     ptb_app.mark_data_for_update_persistence(user_ids=owner_id)
+                ended_now = {
+                    (task["id"], task.get("attempt", 1), task.get("branch"))
+                    for task in user_data.get("tasks") or []
+                    if task.get("stage") == "ended"
+                }
+                if ended_now - ended_tasks:
+                    pull_wakeup.set()
+                ended_tasks = ended_now
                 # None (store missing or unreadable) omits the section; the rest
                 # of the snapshot still publishes.
                 tokens = await asyncio.to_thread(usage_section)

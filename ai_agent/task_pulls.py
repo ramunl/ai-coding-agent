@@ -286,10 +286,16 @@ async def check_once(data: MutableMapping) -> bool:
 
 
 async def track_forever(
-    ptb_app: Any, owner_id: int, interval: float = POLL_SECONDS
+    ptb_app: Any,
+    owner_id: int,
+    interval: float = POLL_SECONDS,
+    *,
+    wakeup: asyncio.Event | None = None,
 ) -> None:
     """Check pull requests until cancelled; a failing pass is logged and retried."""
+    signal = wakeup if wakeup is not None else asyncio.Event()
     while True:
+        signal.clear()
         try:
             data = ptb_app.user_data.get(owner_id)
             if data is not None and await check_once(data):
@@ -298,7 +304,11 @@ async def track_forever(
             logger.warning("Pull request tracking failed (will retry): %s", error)
         data = ptb_app.user_data.get(owner_id) or {}
         waiting = any(task.get("stage") == "ended" for task in data.get("tasks") or [])
-        await asyncio.sleep(min(interval, ENDED_POLL_SECONDS) if waiting else interval)
+        delay = min(interval, ENDED_POLL_SECONDS) if waiting else interval
+        try:
+            await asyncio.wait_for(signal.wait(), timeout=delay)
+        except TimeoutError:
+            pass
 
 
 def pull_facts(repository: str, url: str) -> dict:

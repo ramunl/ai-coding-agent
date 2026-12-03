@@ -269,6 +269,37 @@ class TaskPullTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls, ["feature/login", "feature/z"])
         self.assertEqual((self.task["stage"], other["stage"]), ("stopped", "pr"))
 
+    async def test_newly_ended_task_wakes_idle_tracker(self) -> None:
+        self.task.update(stage="implementing")
+        app = SimpleNamespace(
+            user_data={123: self.data}, mark_data_for_update_persistence=MagicMock()
+        )
+        wakeup = asyncio.Event()
+        updated = asyncio.Event()
+        app.mark_data_for_update_persistence.side_effect = lambda **_: updated.set()
+        with patch.object(
+            self.pulls,
+            "evidence_for",
+            return_value=self.pulls.PullEvidence(
+                EvidenceStatus.VERIFIED, pull={"url": "u", "state": "open"}
+            ),
+        ):
+            loop = asyncio.create_task(
+                self.pulls.track_forever(app, 123, interval=300, wakeup=wakeup)
+            )
+            try:
+                await asyncio.sleep(0)
+                self.tasks.sync(self.data)
+                self.assertEqual(self.task["stage"], "ended")
+                wakeup.set()
+                await asyncio.wait_for(updated.wait(), timeout=2)
+                self.assertEqual(self.task["stage"], "pr")
+                self.assertEqual(self.task["pr_url"], "u")
+            finally:
+                loop.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await loop
+
     async def test_empty_lookup_clears_stale_metadata_for_pr_and_ended(self) -> None:
         for stage in ("pr", "ended"):
             with self.subTest(stage=stage):
