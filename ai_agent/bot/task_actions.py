@@ -57,7 +57,7 @@ TASK_ACTIONS = (
     "cancel_start",
     "stop_task",
 )
-REMOVABLE = ("todo", "stopped", "pr", "done", "blocked", "ops_required")
+REMOVABLE = ("todo", "stopped", "ended", "pr", "done", "blocked", "ops_required")
 STARTABLE = ("todo", "stopped", "blocked", "ops_required")
 
 
