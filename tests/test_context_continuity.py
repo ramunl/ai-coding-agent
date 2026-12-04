@@ -487,3 +487,12 @@ def test_provider_switch_receives_identical_b_packet(store, monkeypatch):
     commands = [call.args[0] for call in runner.call_args_list]
     assert prepared in commands[0]
     assert prepared in commands[1]
+
+
+def test_recovery_requires_exact_rejected_push():
+    from ai_agent.recovery_review import rejected_line
+
+    line = " ! [rejected]        feature/foo -> feature/foo (fetch first)"
+    assert rejected_line(line, "feature/foo")
+    assert not rejected_line(line, "feature/other")
+    assert not rejected_line("fatal: connection timed out", "feature/foo")

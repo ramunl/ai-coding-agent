@@ -2,6 +2,7 @@
 
 import fcntl
 import os
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -10,6 +11,9 @@ from pathlib import Path
 from ai_agent.context_attempts import Attempt, unfinished
 from ai_agent.context_models import Scope
 from ai_agent.context_store import ContextStore
+
+
+recovery_lock = threading.Lock()
 
 
 def detect_pending(owner_id: int) -> bool:
@@ -158,17 +162,18 @@ def reconcile(data: dict, owner_id: int) -> bool:
     No Git checkout, pull, commit, push or PR creation occurs. Unknown effects,
     busy providers, changed registration or inaccessible evidence remain pending.
     """
-    store = ContextStore(Scope(str(owner_id)))
-    for state in unfinished(store):
-        if state.get("handoff"):
-            attempt = _restore_attempt(state, data)
-            attempt.finish(state["handoff"]["outcome"])
-            continue
-        try:
-            identity = state["spec"]["scope"]["repository"]
-            with _recovery_lease(identity) as root:
-                _observe(state, data, root)
-        except Exception:
-            continue
-    data["context_recovery_pending"] = bool(unfinished(store))
-    return not data["context_recovery_pending"]
+    with recovery_lock:
+        store = ContextStore(Scope(str(owner_id)))
+        for state in unfinished(store):
+            if state.get("handoff"):
+                attempt = _restore_attempt(state, data)
+                attempt.finish(state["handoff"]["outcome"])
+                continue
+            try:
+                identity = state["spec"]["scope"]["repository"]
+                with _recovery_lease(identity) as root:
+                    _observe(state, data, root)
+            except Exception:
+                continue
+        data["context_recovery_pending"] = bool(unfinished(store))
+        return not data["context_recovery_pending"]

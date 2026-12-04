@@ -710,7 +710,14 @@ def push(branch_name: str, change_name: str, commit_type: str = "feat") -> str:
     sha = run(["git", "rev-parse", "HEAD"]).output.strip()
     checkpoint("commit", sha=sha, branch=branch_name)
     intent("push")
-    run(["git", "push", "origin", branch_name])
+    try:
+        run(["git", "push", "origin", branch_name])
+    except RuntimeError as error:
+        from ai_agent.recovery_review import rejected_line
+
+        if rejected_line(str(error), branch_name):
+            checkpoint("push_rejected", sha=sha, branch=branch_name)
+        raise
     checkpoint("push", sha=sha, branch=branch_name)
     return sha
 
