@@ -45,6 +45,9 @@ TASK_ACTIONS = (
     "start_task",
     "reopen_task",
     "reconcile_task",
+    "review_recovery",
+    "recheck_recovery",
+    "record_failed_push",
     "resolve_task_blockage",
     "remove_task",
     "accept_task",
@@ -265,6 +268,10 @@ async def run_task_action(
 ) -> str:
     """Run one validated task action for the owner; return a one-line result."""
     data = ptb_app.user_data[owner_id]
+    if action in {"review_recovery", "recheck_recovery", "record_failed_push"}:
+        from ai_agent.recovery_review import review_action
+
+        return await asyncio.to_thread(review_action, data, owner_id, action, args)
     if action == "split_plan":
         if work_actions._starting:
             raise ActionError("Wait until the agent finishes planning.")

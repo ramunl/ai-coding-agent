@@ -86,6 +86,7 @@ TRANSIENT_KEYS = frozenset(
         "active_execution",
         "queue_runner_active",
         "argument_prompt",
+        "recovery_review",
         "planning_task",
         "planning_active",
         "thinking",
@@ -440,6 +441,7 @@ def snapshot(context: Any) -> dict:
             live_progress.get("elapsed"),
         )
     return {
+        "recovery_review": data.get("recovery_review", []),
         "initiatives": initiative_statuses(data, now=now),
         "context_recovery_pending": bool(data.get("context_recovery_pending")),
         "running": running_snapshot(execution, stop_status),
