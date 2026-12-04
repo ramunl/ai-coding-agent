@@ -72,7 +72,10 @@ def tagged_todos(bridge: Bridge = ask_pm) -> list[dict]:
             if item.get("status") == "done" or not TAG.search(text):
                 continue
             if _ID.match(item_id):
-                found.append({"project": project, "id": item_id, "text": text})
+                todo = {"project": project, "id": item_id, "text": text}
+                if item.get("planning_context"):
+                    todo["planning_context"] = item["planning_context"]
+                found.append(todo)
     return found
 
 
@@ -119,6 +122,13 @@ def make_tasks(
         text = task_text(todo["text"], registered)
         if not text:
             continue
+        if todo.get("planning_context"):
+            text += "\n" + todo["planning_context"]
+            if len(text) > 4000:
+                logger.warning(
+                    "Todo %s exceeds the coding task limit with context", ref
+                )
+                continue
         task = add_task(data, text, repository_for(todo, registered, active), ref)
         task["autopilot"] = True
         task["source"] = "todo #auto"

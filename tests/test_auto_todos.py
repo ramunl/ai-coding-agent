@@ -68,6 +68,18 @@ class AutoTodoTests(unittest.TestCase):
             "fix it #urgent",
         )
 
+    def test_feature_context_reaches_work_without_affecting_routing(self) -> None:
+        def bridge(request):
+            answer = fake_bridge(request)
+            for item in answer["workspace"].get("items", []):
+                item["planning_context"] = "One engine. See #ai-coding-agent."
+            return answer
+
+        todos = auto_todos.tagged_todos(bridge)
+        made = auto_todos.make_tasks(self.data, todos, REPOS, "ai-coding-agent", 10)
+        self.assertEqual(made[0]["repo"], "ai-dashboard")
+        self.assertIn("One engine. See #ai-coding-agent.", made[0]["text"])
+
     def test_scans_are_spaced(self) -> None:
         self.assertTrue(auto_todos.is_due(self.data, 1000.0))
         auto_todos.make_tasks(self.data, [], REPOS, "x", 1000.0)
