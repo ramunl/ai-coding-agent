@@ -236,7 +236,7 @@ def render_plan(plan: PlanState) -> str:
     if document.risks:
         lines.extend(["", "Risks:", *[f"- {risk}" for risk in document.risks]])
     lines.extend(["", "Commands:", "- /discuss <feedback>"])
-    if not blocker:
+    if not blocker and not problems:
         lines.append("- /approve")
     lines.append("- /cancel")
     return "\n".join(lines)
@@ -265,6 +265,10 @@ def plan_outline(plan: PlanState) -> dict:
     verification_steps, blocker = verification_preview(
         document, plan.repository_identity
     )
+    problems = repository_scope_review(plan)
+    scope_blocker = (
+        "Repository scope review required: " + " ".join(problems) if problems else ""
+    )
     return {
         "repository": short((plan.repository_identity or {}).get("project_name", "")),
         "can_split_milestones": bool(
@@ -275,13 +279,10 @@ def plan_outline(plan: PlanState) -> dict:
         "branch": short(document.branch),
         "summary": short(document.summary),
         "files": items(document.files),
-        "approval_blocker": short(blocker),
+        "approval_blocker": short(scope_blocker or blocker),
         "steps": items(([blocker] if blocker else verification_steps) + document.steps),
         "risks": items(
-            [
-                "Repository scope review required: " + issue
-                for issue in repository_scope_review(plan)
-            ]
+            ["Repository scope review required: " + issue for issue in problems]
             + [
                 f"Repository scope: {row['name']} — {row['role']}: "
                 f"{row['reason']}; {row['evidence']} {row['checked_at']}"
