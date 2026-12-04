@@ -502,3 +502,23 @@ def test_task_keeps_full_instructions_beyond_display_title():
     task = add_task({}, text, "ai-dashboard", None)
     assert len(task["title"]) == 300
     assert task["text"] == " ".join(text.split())
+
+
+def test_provider_stop_reason_survives_absent_pr_until_next_attempt():
+    from ai_agent.task_pulls import apply_pull
+    from ai_agent.tasks import implementation_stop_reason, set_stage
+
+    task = {"stage": "implementing"}
+    task["stop_reason"] = implementation_stop_reason(
+        RuntimeError("API Error: 402 Insufficient Balance (request_id: private-id)"),
+        "Running Claude Code",
+    )
+    set_stage(task, "ended")
+    apply_pull(task, None)
+    assert (
+        task["stop_reason"]
+        == "Provider balance is insufficient. Check billing before retrying."
+    )
+    assert "GitHub confirmed none" in task["note"]
+    set_stage(task, "implementing")
+    assert "stop_reason" not in task

@@ -124,10 +124,35 @@ def add_task(
     return task
 
 
+def implementation_stop_reason(error: Exception, phase: str | None) -> str:
+    """Summarize the task's own failure without exposing command or provider output."""
+    from ai_agent.task_progress import stage_label
+
+    text = str(error).lower()
+    if "insufficient balance" in text or "insufficient funds" in text:
+        return "Provider balance is insufficient. Check billing before retrying."
+    if "rate limit" in text or "too many requests" in text:
+        return "The provider rate limit was reached."
+    if "usage limit" in text:
+        return "The provider usage limit was reached."
+    if isinstance(error, TimeoutError) or "timed out" in text:
+        return "The operation timed out."
+    return {
+        "checkout": "GitHub configuration check failed.",
+        "implement": "The implementation command failed.",
+        "push": "Committing or pushing the branch failed.",
+        "pr": "Opening the pull request failed.",
+        "ci": "Checking CI failed.",
+        "repair": "CI repair failed.",
+    }.get(stage_label(phase), "The run failed. See the agent log for details.")
+
+
 def set_stage(task: dict, stage: str, note: str | None = None) -> None:
     """Move a task to a stage, with an optional reason shown next to it."""
     if stage != task.get("stage") and stage in ("done", "stopped"):
         task["finished_at"] = time.time()
+    if stage not in ("stopped", "ended"):
+        task.pop("stop_reason", None)
     task["stage"] = stage
     task["note"] = note
 
@@ -294,6 +319,7 @@ def view(task: dict, data: MutableMapping, *, now: int | None = None) -> dict:
         "todo": task.get("todo"),
         "stage": task.get("stage"),
         "note": task.get("note"),
+        "stop_reason": task.get("stop_reason"),
         "branch": task.get("branch"),
         "pr_url": task.get("pr_url"),
         "terminal_pr_state": terminal_pr_state(task),
