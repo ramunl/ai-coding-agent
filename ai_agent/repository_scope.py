@@ -15,8 +15,8 @@ List only implementation owners in repositories, in dependency order; multiple
 implementation owners require offering /split. Verification-only or context
 repositories do not need implementation tasks. A verification-only plan may list
 its execution repository in repositories, with role verify and no file changes.
-Give concrete verification steps
-for verify entries. For a SINGLE repository task whose entire acceptance criteria
+For each verify entry, name its repository explicitly in a concrete verification step.
+For a SINGLE repository task whose entire acceptance criteria
 are running the existing standard checks, set verification_profile to
 "ai-coding-agent:baseline-v1", "ai-pm-agent:baseline-v1",
 "ai-ops-agent:baseline-v1", or "ai-dashboard:baseline-v1" for that repository;

@@ -52,6 +52,7 @@ def test_ds01_cannot_silently_narrow_four_repositories_to_one():
     with pytest.raises(ContextBlockedError, match="ai-pm-agent"):
         approve_plan(p)
     assert not p.approved
+    assert "ai-pm-agent" in plan_outline(p)["approval_blocker"]
     assert "Repository scope review required" in " ".join(plan_outline(p)["risks"])
 
 
