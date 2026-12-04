@@ -320,6 +320,13 @@ async def run_queued_implementation(
             )
         if not blocked.reported:
             await reply_chunks(update, _preflight_reply(blocked))
+    except Exception as error:
+        if owner_task is not None:
+            from ai_agent.tasks import implementation_stop_reason
+
+            phase = (context.user_data.get("active_execution") or {}).get("phase")
+            owner_task["stop_reason"] = implementation_stop_reason(error, phase)
+        raise
     finally:
         if stopped:
             set_active_execution(

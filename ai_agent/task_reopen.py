@@ -16,6 +16,7 @@ ATTEMPT_FIELDS = (
     "finished_at",
     "stage",
     "note",
+    "stop_reason",
     "plan_id",
     "branch",
     "pr_url",
@@ -24,6 +25,7 @@ ATTEMPT_FIELDS = (
     "archived_at",
 )
 CLEAR_FIELDS = (
+    "stop_reason",
     "planning_ai",
     "implementation_ai",
     "blockage_resolution",
