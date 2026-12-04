@@ -125,7 +125,9 @@ def make_tasks(
         if todo.get("planning_context"):
             text += "\n" + todo["planning_context"]
             if len(text) > 4000:
-                logger.warning("Todo %s exceeds the coding task limit with context", ref)
+                logger.warning(
+                    "Todo %s exceeds the coding task limit with context", ref
+                )
                 continue
         task = add_task(data, text, repository_for(todo, registered, active), ref)
         task["autopilot"] = True
