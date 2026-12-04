@@ -225,6 +225,9 @@ class MilestoneSplitTests(unittest.TestCase):
             plan_id=self.plan.id,
             autopilot=True,
             group="earlier",
+            group_title="Original request",
+            part=2,
+            parts=3,
             after=previous["id"],
         )
         successor = tasks.add_task(self.data, "dependent", "ai-dashboard", None)
@@ -235,6 +238,11 @@ class MilestoneSplitTests(unittest.TestCase):
         self.assertEqual(first["title"], "Manage revisions")
         self.assertEqual(first["group_title"], "context controls")
         self.assertEqual(last["group_title"], "context controls")
+        self.assertEqual(
+            first["group_path"],
+            [{"group": "earlier", "title": "Original request", "part": 2, "parts": 3}],
+        )
+        self.assertEqual(last["group_path"], first["group_path"])
         self.assertIn("Acceptance: Reject stale revisions", first["text"])
         self.assertEqual(first["after"], previous["id"])
         self.assertEqual(last["after"], first["id"])

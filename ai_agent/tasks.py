@@ -331,6 +331,8 @@ def view(task: dict, data: MutableMapping, *, now: int | None = None) -> dict:
         "evidence": list(task.get("evidence") or []),
         "group": task.get("group"),
         "group_title": group_title(task),
+        "group_path": task.get("group_path", []),
+        "after": task.get("after"),
         "part": task.get("part"),
         "parts": task.get("parts"),
         "waiting_for": (waiting_for(task, data) or {}).get("title"),

@@ -94,6 +94,22 @@ def split_milestones(
             parts=len(milestones),
             after=created[-1]["id"] if created else (source or {}).get("after"),
         )
+        if (
+            source
+            and source.get("group")
+            and source.get("part")
+            and source.get("parts")
+        ):
+            task["group_title"] = source["title"]
+            task["group_path"] = [
+                *source.get("group_path", []),
+                {
+                    "group": source["group"],
+                    "title": split_title(plan.feature, source),
+                    "part": source["part"],
+                    "parts": source["parts"],
+                },
+            ]
         if identities and repo in identities:
             task["dependency_scope"] = {
                 "owner_id": str(CHAT_ID),
