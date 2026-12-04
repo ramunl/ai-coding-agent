@@ -12,7 +12,6 @@ from ai_agent.context_attempts import Attempt, unfinished
 from ai_agent.context_models import Scope
 from ai_agent.context_store import ContextStore
 
-
 recovery_lock = threading.Lock()
 
 

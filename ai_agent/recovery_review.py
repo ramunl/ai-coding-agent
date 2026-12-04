@@ -141,7 +141,16 @@ def review_action(data: dict, owner: int, action: str, args: dict) -> str:
                         raise ValueError(
                             "Cannot verify the rejected push at this commit."
                         )
-                    attempt = _restore_attempt(state, data)
+                    # A later run may already have published this task's handoff.
+                    archive_data = {
+                        **data,
+                        "tasks": [
+                            t
+                            for t in data.get("tasks", [])
+                            if not t.get("context_handoff")
+                        ],
+                    }
+                    attempt = _restore_attempt(state, archive_data)
                     attempt.finish("failed")
                     if attempt.failed or attempt.state["terminal"] != "failed":
                         raise ValueError("Could not archive this failed attempt.")

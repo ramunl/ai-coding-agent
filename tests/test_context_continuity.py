@@ -496,3 +496,33 @@ def test_recovery_requires_exact_rejected_push():
     assert rejected_line(line, "feature/foo")
     assert not rejected_line(line, "feature/other")
     assert not rejected_line("fatal: connection timed out", "feature/foo")
+
+
+def test_review_archives_only_confirmed_failed_push(archive, monkeypatch):
+    from ai_agent import recovery_review as review
+
+    scope, store = archive
+    monkeypatch.setattr(review, "ContextStore", recovery.ContextStore)
+    monkeypatch.setattr(review, "_recovery_lease", recovery._recovery_lease)
+    spec = lifecycle.new_spec(scope.owner_id, asdict(scope.repository), "task-a")
+    data = {"context_recovery_pending": True}
+    attempt = journal.Attempt(spec, "feature/a", data)
+    commit = {"sha": "a" * 40, "branch": "feature/a"}
+    attempt.checkpoint("commit", commit)
+    attempt.intent("push")
+    attempt.checkpoint("push_rejected", commit)
+    attempt.checkpoint("crash", {"state": "error"})
+    review.review_action(data, scope.owner_id, "review_recovery", {})
+    assert data["recovery_review"][0]["rejected"]
+    args = {"attempt": attempt.state["attempt_id"]}
+    monkeypatch.setattr(
+        review, "run", lambda *a, **kw: SimpleNamespace(output="b" * 40)
+    )
+    with pytest.raises(ValueError, match="Cannot verify"):
+        review.review_action(data, scope.owner_id, "record_failed_push", args)
+    monkeypatch.setattr(
+        review, "run", lambda *a, **kw: SimpleNamespace(output=commit["sha"])
+    )
+    review.review_action(data, scope.owner_id, "record_failed_push", args)
+    assert store.get("attempt", args["attempt"]).outcome == "failed"
+    assert not data["context_recovery_pending"]
